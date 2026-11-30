@@ -6,6 +6,11 @@ supervision des instances KLASSCI) sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), groupé par mois.
 Sections autorisées : Ajouts, Améliorations, Suppressions, Corrections, Sécurité.
 
+## Novembre 2026
+
+### Corrections
+- Supervision : source fichier déclarée par instance, lecture distante via jeton CLI de lecture, aucun repli silencieux sur la table historique ; rapport incomplet ou inaccessible non déclaré sain. Les instances non déclarées conservent le contrôle SQL.
+
 ## Octobre 2026
 
 ### Ajouts

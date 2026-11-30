@@ -48,6 +48,14 @@ final class ControleActionsLentes
     /** @return array{type:string,status:string,response_time_ms:?int,details:string,metadata:array}|null */
     public function verifier(Tenant $tenant): ?array
     {
+        $sources = config('klassci.actions_lentes.sources_fichier', []);
+        if (! is_array($sources) || array_is_list($sources) && $sources !== []) {
+            return $this->fichierIndisponible('configuration_invalide');
+        }
+        if (array_key_exists($tenant->code, $sources)) {
+            return $this->verifierFichier($tenant, $sources[$tenant->code]);
+        }
+
         $connexion = null;
         $debut = microtime(true);
         try {
@@ -71,7 +79,51 @@ final class ControleActionsLentes
         }
         $duree = (int) ((microtime(true) - $debut) * 1000);
 
-        return $this->classer(collect($agregat['actions']), $duree, $seuils, $agregat['tronque']);
+        $releve = $this->classer(collect($agregat['actions']), $duree, $seuils, $agregat['tronque']);
+        $releve['metadata']['source'] = 'base';
+
+        return $releve;
+    }
+
+    /** Le mode déclaré ne retombe jamais sur une ancienne table SQL. */
+    private function verifierFichier(Tenant $tenant, mixed $jeton): array
+    {
+        $debut = microtime(true);
+        $rapport = app(RapportActionsLentesFichier::class)->lire($tenant, $jeton);
+        if ($rapport === null) {
+            return $this->fichierIndisponible('rapport_non_verifiable');
+        }
+
+        $actions = collect($rapport['actions']);
+        $partiel = $rapport['tronque'] || $actions->count() >= RapportActionsLentesFichier::LIMITE
+            || $rapport['lignes_lues'] === 0;
+        $releve = $this->classer($actions, (int) ((microtime(true) - $debut) * 1000), $rapport['seuils'], $partiel);
+        if ($releve['status'] === 'healthy' && ($partiel || $rapport['http_429'] > 0)) {
+            $releve['status'] = 'degraded';
+        }
+        if ($partiel) {
+            $releve['details'] .= ' — couverture partielle ou aucune trace collectée';
+        }
+        if ($rapport['http_429'] > 0) {
+            $releve['details'] .= ' — HTTP 429 observés : '.$rapport['http_429'];
+        }
+        $releve['metadata'] += [
+            'source' => 'fichier',
+            'couverture_partielle' => $partiel,
+            'lignes_lues' => $rapport['lignes_lues'],
+            'http_429' => $rapport['http_429'],
+        ];
+
+        return $releve;
+    }
+
+    private function fichierIndisponible(string $raison): array
+    {
+        return $this->resultat('degraded', null, 'Rapport de traces fichier non vérifiable', [
+            'source' => 'fichier',
+            'couverture_partielle' => true,
+            'raison' => $raison,
+        ]);
     }
 
     /**
@@ -230,7 +282,7 @@ final class ControleActionsLentes
     /** @param array<string, mixed> $a */
     private static function lentes(array $a): int
     {
-        $nombre = (int) ($a['nombre'] ?? 0);
+        $nombre = max(0, (int) ($a['nombre'] ?? 0) - (int) ($a['echantillons'] ?? 0));
 
         return ($a['type'] ?? '') === 'requete' ? $nombre - (int) ($a['echecs'] ?? 0) : $nombre;
     }
