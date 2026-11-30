@@ -63,6 +63,9 @@ return [
     |
     */
     'actions_lentes' => [
+        // Map JSON code tenant => jeton Sanctum cli:read de cette instance.
+        // Une entrée null signifie source fichier connue mais accès non configuré.
+        'sources_fichier' => json_decode((string) env('KLASSCI_LENTES_SOURCES_FICHIER', '{}'), true),
         'fois_par_jour' => (int) env('KLASSCI_LENTES_FOIS_PAR_JOUR', 10),
         'p95_critique_ms' => (int) env('KLASSCI_LENTES_P95_CRITIQUE_MS', 10000),
         // Un travail (envoi, tâche, commande) en échec : orange dès le premier,
