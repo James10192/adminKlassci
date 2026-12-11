@@ -70,6 +70,10 @@ final class AcquisitionLeadResource extends Resource
               ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])
               ->fillForm(fn(AcquisitionLead $record)=>['owner'=>$record->assigned_to,'revision'=>$record->revision])
               ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->assign(auth()->user(),$record->id,(int)$data['revision'],(int)$data['owner']);Notification::make()->title('Responsable enregistré')->success()->send();}),
+            Tables\Actions\Action::make('inviteDemo')->label('Inviter à réserver')->icon('heroicon-o-envelope')
+              ->visible(fn(AcquisitionLead $record)=>\App\Services\Saas\DemoInvitation::enabled()&&Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$record->assigned_to&&in_array($record->status,['contacted','qualified'],true)&&!$record->demoSlot)
+              ->requiresConfirmation()->modalDescription('Une nouvelle invitation remplace la précédente. Le lien expire après 48 heures.')
+              ->action(function(AcquisitionLead $record){app(\App\Services\Saas\DemoInvitation::class)->issue(auth()->user(),$record->id,$record->revision);Notification::make()->title('Invitation mise en file MailPulse')->success()->send();}),
             Tables\Actions\Action::make('bookDemo')->label('Planifier une démo')->icon('heroicon-o-calendar-days')
               ->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$record->assigned_to&&in_array($record->status,['contacted','qualified'],true)&&!$record->demoSlot)
               ->form([Forms\Components\Select::make('slot')->label('Créneau disponible (Abidjan)')->options(fn(AcquisitionLead $record)=>app(DemoScheduling::class)->options(auth()->user(),$record->id))->required()->searchable(),Forms\Components\Hidden::make('revision')->required()])

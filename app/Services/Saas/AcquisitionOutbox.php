@@ -42,10 +42,15 @@ final class AcquisitionOutbox
                 if(($contact['consent']??false)!==true||!filter_var($contact['email']??null,FILTER_VALIDATE_EMAIL)){
                     $this->mark($row->id,'skipped','consent_or_contact');return;
                 }
-                [$subject,$body]=$this->message($row,($contact['locale']??'fr')==='en');
+                if($row->kind==='invitation'){
+                    $message=app(DemoInvitation::class)->mail($row,($contact['locale']??'fr')==='en');
+                    if(!$message){$this->mark($row->id,'skipped','obsolete');return;}
+                    [$subject,$body]=$message;
+                }else [$subject,$body]=$this->message($row,($contact['locale']??'fr')==='en');
                 $result=app(MailPulseClient::class)->sendEmail($contact['email'],$subject,$body,$row->event_key);
                 $attempts=$row->attempts+1;
                 if($result['ok']&&is_string($result['message_id'])&&strlen($result['message_id'])<=191&&$result['message_id']!==''){
+                    if($row->kind==='invitation')DB::table('acquisition_demo_invitations')->where('event_key',$row->event_key)->update(['secret_cipher'=>null]);
                     DB::table('acquisition_outbox')->where('id',$row->id)->update(['state'=>'submitted','attempts'=>$attempts,'provider_id'=>$result['message_id'],'provider_status'=>substr($result['status'],0,32),'submitted_at'=>now()->utc(),'next_check_at'=>now()->utc(),'error_code'=>null,'updated_at'=>now()]);return;
                 }
                 $code=$result['error_code']??'ambiguous_response';
@@ -57,6 +62,7 @@ final class AcquisitionOutbox
     }
     private function relevant(object $row,object $lead):bool
     {
+        if($row->kind==='invitation')return DemoInvitation::enabled();
         if($row->kind==='requested')return $lead->status!=='closed_lost';
         $slot=DB::table('acquisition_demo_slots')->where('id',$row->slot_id)->first();
         if(!$slot)return false;

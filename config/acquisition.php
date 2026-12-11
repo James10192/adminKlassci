@@ -6,5 +6,7 @@ return [
     'delivery_tracking_enabled' => env('ACQUISITION_DELIVERY_TRACKING_ENABLED', false),
     'webhook_secret' => env('ACQUISITION_MAILPULSE_WEBHOOK_SECRET', ''),
     'mailpulse_organization' => env('ACQUISITION_MAILPULSE_ORGANIZATION', ''),
+    'public_booking_enabled' => env('ACQUISITION_PUBLIC_BOOKING_ENABLED', false),
+    'booking_origin' => env('ACQUISITION_BOOKING_ORIGIN', ''),
     'token' => env('ACQUISITION_LANDING_TOKEN', ''),
 ];

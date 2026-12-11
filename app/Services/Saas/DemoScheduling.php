@@ -27,8 +27,8 @@ final class DemoScheduling
         if($date->lte(now())||$date->gt(now()->addDays(60))) $this->fail('start','Créneau futur dans les 60 prochains jours uniquement.');
         return $date->utc();
     }
-    private function event(AcquisitionDemoSlot $slot, User $actor,string $action,?string $lead=null):int {
-        return DB::table('acquisition_demo_events')->insertGetId(['slot_id'=>$slot->id,'lead_id'=>$lead,'actor_id'=>$actor->id,'action'=>$action,'created_at'=>now()]);
+    private function event(AcquisitionDemoSlot $slot, ?User $actor,string $action,?string $lead=null):int {
+        return DB::table('acquisition_demo_events')->insertGetId(['slot_id'=>$slot->id,'lead_id'=>$lead,'actor_id'=>$actor?->id,'action'=>$action,'created_at'=>now()]);
     }
     public function publish(User $actor,int $ownerId,string $value):string {
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_ASSIGN);
@@ -74,18 +74,34 @@ final class DemoScheduling
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         DB::transaction(function()use($actor,$id,$revision,$slotId){
             $lead=$this->lead($actor,$id,$revision);
+            $this->reserve($lead,$slotId,$actor);
+        },3);
+    }
+    private function reserve(AcquisitionLead $lead,string $slotId,?User $actor):void {
             if(!$lead->assigned_to||!in_array($lead->status,['contacted','qualified'],true))$this->fail('slot','Contact établi et responsable requis.');
             $this->owner($lead->assigned_to);
             $slot=AcquisitionDemoSlot::query()->lockForUpdate()->findOrFail($slotId);
-            if($slot->owner_id!==$lead->assigned_to||$slot->state!=='open'||$slot->lead_id||CarbonImmutable::parse($slot->getRawOriginal('starts_at'),'UTC')->lte(now())||AcquisitionDemoSlot::query()->where('lead_id',$id)->exists())$this->fail('slot','Créneau indisponible ou rendez-vous déjà actif.');
-            $slot->forceFill(['state'=>'booked','lead_id'=>$id])->save();
-            $lead->forceFill(['revision'=>$revision+1])->save();
-            $event=$this->event($slot,$actor,'booked',$id);
-            AcquisitionOutbox::enqueue($id,'booked','demo:'.$event.':booked',$slot->id,$event);
+            if($slot->owner_id!==$lead->assigned_to||$slot->state!=='open'||$slot->lead_id||CarbonImmutable::parse($slot->getRawOriginal('starts_at'),'UTC')->lte(now())||AcquisitionDemoSlot::query()->where('lead_id',$lead->id)->exists())$this->fail('slot','Créneau indisponible ou rendez-vous déjà actif.');
+            $slot->forceFill(['state'=>'booked','lead_id'=>$lead->id])->save();
+            $lead->forceFill(['revision'=>$lead->revision+1])->save();
+            $event=$this->event($slot,$actor,'booked',$lead->id);
+            AcquisitionOutbox::enqueue($lead->id,'booked','demo:'.$event.':booked',$slot->id,$event);
             $start=CarbonImmutable::parse($slot->getRawOriginal('starts_at'),'UTC');
-            if($start->subDay()->gt(now())) AcquisitionOutbox::enqueue($id,'reminder','demo:'.$event.':reminder',$slot->id,$event,$start->subDay());
+            if($start->subDay()->gt(now())) AcquisitionOutbox::enqueue($lead->id,'reminder','demo:'.$event.':reminder',$slot->id,$event,$start->subDay());
+    }
+
+    public function bookInvited(string $token,string $slotId):array {
+        return DB::transaction(function()use($token,$slotId){
+            $invitation=app(\App\Services\Saas\DemoInvitation::class)->lockValid($token);
+            $lead=$invitation['lead'];
+            $slot=AcquisitionDemoSlot::query()->whereKey($slotId)->where('owner_id',$lead->assigned_to)->where('starts_at','>=',now()->utc()->addHours(2))->first();
+            if(!$slot)$this->fail('slot','Créneau indisponible.');
+            $this->reserve($lead,$slotId,null);
+            DB::table('acquisition_demo_invitations')->where('id',$invitation['row']->id)->update(['used_at'=>now()->utc(),'secret_cipher'=>null]);
+            return ['label'=>$this->label($slot)];
         },3);
     }
+
     public function resolve(User $actor,string $id,int $revision,string $slotId,string $outcome):void {
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         DB::transaction(function()use($actor,$id,$revision,$slotId,$outcome){
