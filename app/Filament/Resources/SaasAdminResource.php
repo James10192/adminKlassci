@@ -74,6 +74,7 @@ class SaasAdminResource extends Resource
                                 'super_admin' => 'Super Admin — Accès complet',
                                 'support' => 'Support — Lecture + actions opérationnelles',
                                 'billing' => 'Billing — Gestion abonnements & factures',
+                                'sales' => 'Commercial — Portefeuille attribué uniquement',
                             ])
                             ->default('support')
                             ->native(false),
@@ -134,12 +135,14 @@ class SaasAdminResource extends Resource
                         'super_admin' => 'danger',
                         'support' => 'info',
                         'billing' => 'warning',
+                        'sales' => 'success',
                         default => 'gray',
                     })
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'super_admin' => 'Super Admin',
                         'support' => 'Support',
                         'billing' => 'Billing',
+                        'sales' => 'Commercial',
                         default => $state,
                     }),
 
@@ -164,6 +167,7 @@ class SaasAdminResource extends Resource
                         'super_admin' => 'Super Admin',
                         'support' => 'Support',
                         'billing' => 'Billing',
+                        'sales' => 'Commercial',
                     ]),
 
                 Tables\Filters\TernaryFilter::make('is_active')

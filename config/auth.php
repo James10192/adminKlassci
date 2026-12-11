@@ -40,6 +40,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'commercial' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
         'group' => [
             'driver' => 'session',
             'provider' => 'group_members',
