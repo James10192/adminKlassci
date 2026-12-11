@@ -1,5 +1,5 @@
-<div class="space-y-6">
-    <dl class="grid gap-4 sm:grid-cols-2">
+<div class="space-y-4">
+    <dl class="grid gap-4 md:grid-cols-2">
         @foreach (['school'=>'Établissement / activité','name'=>'Contact','email'=>'E-mail','role'=>'Fonction','size'=>'Effectif','needs'=>'Besoins','locale'=>'Langue'] as $key=>$label)
             <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <dt class="text-sm text-gray-500 dark:text-gray-400">{{ $label }}</dt>
