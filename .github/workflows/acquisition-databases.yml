@@ -1,0 +1,61 @@
+name: Acquisition — MySQL et MariaDB
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'database/migrations/**'
+      - 'config/**'
+      - 'tests/Feature/Saas/**'
+      - 'composer.lock'
+      - '.github/workflows/acquisition-databases.yml'
+permissions:
+  contents: read
+jobs:
+  acquisition:
+    name: Acquisition on ${{ matrix.db }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mysql:8.0','mariadb:10.11']
+    services:
+      database:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: acquisition_test
+          MYSQL_USER: acquisition_ci
+          MYSQL_PASSWORD: ci-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-password || mariadb-admin ping -h 127.0.0.1 -pci-root-password"
+          --health-interval=10s --health-timeout=5s --health-retries=15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: acquisition_test
+      DB_USERNAME: acquisition_ci
+      DB_PASSWORD: ci-test-password
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, curl, dom, pdo, pdo_mysql, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - run: cp .env.example .env
+      - run: mkdir -p storage/framework/{cache,sessions,views,testing} bootstrap/cache
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: php artisan key:generate --ansi
+      - name: Migrations et tests ciblés
+        run: |
+          php artisan migrate --force
+          ./vendor/bin/pest tests/Feature/Saas/AcquisitionLeadTest.php tests/Feature/Saas/AcquisitionWorkspaceTest.php tests/Feature/Saas/CommercialPortfolioTest.php tests/Feature/Saas/DemoSchedulingTest.php tests/Feature/Saas/AcquisitionOutboxTest.php tests/Feature/Saas/AcquisitionDeliveryTest.php
+          php scripts/verifier-acquisition-concurrence.php

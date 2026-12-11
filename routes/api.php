@@ -73,5 +73,11 @@ Route::prefix('v1/support')->name('api.care.')->group(function () {
     });
 });
 
+// Acquisition B2B: dedicated server-to-server credential; no tenant creation.
+Route::post('/v1/acquisition/leads', \App\Http\Controllers\API\AcquisitionLeadController::class)
+    ->middleware('throttle:30,1')->name('api.acquisition.leads.store');
+
 // API du CLI de l'équipe (klassci admin:*) : voir routes/api-cli.php.
 require __DIR__ . '/api-cli.php';
+
+Route::post('/v1/acquisition/mailpulse-webhook', \App\Http\Controllers\API\AcquisitionMailPulseWebhookController::class)->middleware('throttle:120,1')->name('api.acquisition.mailpulse.webhook');
