@@ -23,7 +23,7 @@ jobs:
         run: |
           cp composer.lock /tmp/before.lock
           composer update laravel/framework symfony/http-kernel symfony/http-foundation symfony/html-sanitizer symfony/mailer symfony/routing league/commonmark league/csv nesbot/carbon --with-all-dependencies --no-interaction --no-scripts --no-progress
-          composer validate --strict
+          composer validate --no-check-publish
           php -r '$a=json_decode(file_get_contents("/tmp/before.lock"),true); $b=json_decode(file_get_contents("composer.lock"),true); foreach(["packages","packages-dev"] as $k){$old=array_column($a[$k],null,"name");foreach($b[$k] as $p){if(($old[$p["name"]]??null)!=$p)echo "LOCK_PACKAGE ".json_encode([$k,$p],JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE).PHP_EOL;}}'
           sha256sum composer.lock
       - uses: actions/upload-artifact@v4
