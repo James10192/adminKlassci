@@ -52,6 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withProviders([
         \App\Providers\Filament\AdminPanelProvider::class,
+        \App\Providers\Filament\CommercialPanelProvider::class,
         \App\Providers\Filament\GroupPanelProvider::class,
         \App\Providers\GroupServiceProvider::class,
         \App\Providers\CareServiceProvider::class,
