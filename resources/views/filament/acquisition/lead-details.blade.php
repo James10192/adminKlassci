@@ -49,4 +49,21 @@
             @endforelse
         </div>
     </div>
+    @if ($pilot ?? null)
+    <div>
+        <h3 class="font-semibold">Pilote commercial</h3>
+        <p>{{ \App\Services\Saas\PilotWorkflow::LABELS[$pilot['state']] }}</p>
+        <p>{{ $pilot['scope'] }}</p>
+        <p>{{ \App\Services\Saas\PilotWorkflow::METRICS[$pilot['metric']] }} : cible {{ $pilot['target'] }}</p>
+        @if ($pilot['starts_on']) <p>Du {{ $pilot['starts_on'] }} au {{ $pilot['ends_on'] }} (Abidjan)</p>@endif
+        <div class="mt-3 space-y-2">
+            @foreach ($pilot['events'] as $event)
+                <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                    {{ $event->created_at }} · {{ ['proposed'=>'Proposé','approved'=>'Approuvé','started'=>'Démarré','checkpoint'=>'Bilan','accepted'=>'Intérêt confirmé','declined'=>'Non retenu'][$event->action] ?? $event->action }}
+                    @if ($event->checkpoint) · {{ strtoupper($event->checkpoint) }} · {{ $event->observed }} / {{ $pilot['target'] }} · {{ \App\Services\Saas\PilotWorkflow::ASSESSMENTS[$event->assessment] }} @endif
+                </div>
+            @endforeach
+        </div>
+    </div>
+    @endif
 </div>

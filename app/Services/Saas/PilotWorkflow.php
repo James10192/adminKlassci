@@ -21,7 +21,7 @@ final class PilotWorkflow
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         if(!config('acquisition.pilots_enabled'))$this->fail('Pilotes désactivés.');
         $lead=AcquisitionWorkflow::scope(AcquisitionLead::query(),$actor)->lockForUpdate()->findOrFail($id);
-        if($lead->status!=='qualified'||!$lead->assigned_to||!SaasCapabilities::allows($lead->owner,SaasCapabilities::ACQUISITION_MANAGE))$this->fail('Prospect qualifié et responsable actif requis.');
+        if($lead->status!=='qualified'||!$lead->assigned_to||!SaasCapabilities::allows(User::query()->whereNull('deleted_at')->lockForUpdate()->find($lead->assigned_to),SaasCapabilities::ACQUISITION_MANAGE))$this->fail('Prospect qualifié et responsable actif requis.');
         return $lead;
     }
     public function propose(User $actor,string $id,int $leadRevision,string $metric,int $target,string $scope):void{
