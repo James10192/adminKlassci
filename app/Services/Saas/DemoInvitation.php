@@ -19,6 +19,8 @@ final class DemoInvitation
     }
     private function fail():never {throw ValidationException::withMessages(['token'=>'Invitation indisponible.']);}
     private function valid(object $row,AcquisitionLead $lead):bool{
+        try{$contact=json_decode(Crypt::decryptString($lead->contact_payload),true,512,JSON_THROW_ON_ERROR);}catch(\Throwable){return false;}
+        if(($contact['consent']??false)!==true)return false;
         return !$row->used_at&&CarbonImmutable::parse($row->expires_at,'UTC')->gt(now())&&(int)$row->revision===$lead->revision
             &&in_array($lead->status,['contacted','qualified'],true)&&$lead->assigned_to
             &&SaasCapabilities::allows($lead->owner,SaasCapabilities::ACQUISITION_MANAGE)

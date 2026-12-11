@@ -94,7 +94,7 @@ final class DemoScheduling
         return DB::transaction(function()use($token,$slotId){
             $invitation=app(\App\Services\Saas\DemoInvitation::class)->lockValid($token);
             $lead=$invitation['lead'];
-            $slot=AcquisitionDemoSlot::query()->whereKey($slotId)->where('owner_id',$lead->assigned_to)->where('starts_at','>=',now()->utc()->addHours(2))->first();
+            $slot=AcquisitionDemoSlot::query()->whereKey($slotId)->where('owner_id',$lead->assigned_to)->where('starts_at','>=',now()->utc()->addHours(2))->where('starts_at','<=',now()->utc()->addDays(30))->first();
             if(!$slot)$this->fail('slot','Créneau indisponible.');
             $this->reserve($lead,$slotId,null);
             DB::table('acquisition_demo_invitations')->where('id',$invitation['row']->id)->update(['used_at'=>now()->utc(),'secret_cipher'=>null]);

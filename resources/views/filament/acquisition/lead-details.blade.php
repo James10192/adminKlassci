@@ -39,7 +39,7 @@
         <div class="mt-3 space-y-2">
             @forelse ($notifications as $notice)
                 <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
-                    {{ ['requested'=>'Accusé de réception','booked'=>'Confirmation','reminder'=>'Rappel','cancelled'=>'Annulation','no_show'=>'Reprogrammation'][$notice->kind] ?? $notice->kind }} · {{ ['pending'=>'En attente','submitted'=>'Soumis à MailPulse','skipped'=>'Obsolète ou non autorisé','failed'=>'Échec','expired'=>'Expiré'][$notice->state] ?? $notice->state }} · {{ $notice->attempts }} tentative(s)
+                    {{ ['invitation'=>'Invitation à réserver','requested'=>'Accusé de réception','booked'=>'Confirmation','reminder'=>'Rappel','cancelled'=>'Annulation','no_show'=>'Reprogrammation'][$notice->kind] ?? $notice->kind }} · {{ ['pending'=>'En attente','submitted'=>'Soumis à MailPulse','skipped'=>'Obsolète ou non autorisé','failed'=>'Échec','expired'=>'Expiré'][$notice->state] ?? $notice->state }} · {{ $notice->attempts }} tentative(s)
                     @if ($notice->delivery_status)<div>{{ \App\Services\Saas\AcquisitionDelivery::LABELS[$notice->delivery_status] ?? 'État inconnu' }}</div>@endif
                     @if ($notice->tracking_error)<div class="text-sm text-gray-500">Vérification indisponible ou terminée — contacter l'équipe si nécessaire.</div>@endif
                     @if ($notice->last_checked_at)<div class="text-sm text-gray-500">Dernière vérification (UTC) : {{ $notice->last_checked_at }}</div>@endif
