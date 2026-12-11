@@ -1,0 +1,24 @@
+<div class="space-y-6">
+    <dl class="grid gap-4 sm:grid-cols-2">
+        @foreach (['school'=>'Établissement / activité','name'=>'Contact','email'=>'E-mail','role'=>'Fonction','size'=>'Effectif','needs'=>'Besoins','locale'=>'Langue'] as $key=>$label)
+            <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                <dt class="text-sm text-gray-500 dark:text-gray-400">{{ $label }}</dt>
+                <dd class="mt-1 break-all font-medium">{{ is_array($details[$key] ?? null) ? implode(', ', $details[$key]) : ($details[$key] ?? '—') }}</dd>
+            </div>
+        @endforeach
+    </dl>
+    <div>
+        <h3 class="font-semibold">Historique des décisions (50 dernières)</h3>
+        <div class="mt-3 space-y-2">
+        @forelse ($events as $event)
+            <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                {{ $event->created_at }} · {{ $event->action === 'assigned' ? 'Attribution' : 'Étape modifiée' }} · opérateur #{{ $event->actor_id }}
+                <div>{{ \App\Services\Saas\AcquisitionWorkflow::LABELS[$event->previous_status] ?? $event->previous_status }} → {{ \App\Services\Saas\AcquisitionWorkflow::LABELS[$event->next_status] ?? $event->next_status }}</div>
+                @if ($event->action === 'assigned') <div>Responsable #{{ $event->previous_owner ?? '—' }} → #{{ $event->next_owner }}</div> @endif
+            </div>
+        @empty
+            <p class="text-sm text-gray-500">Aucune décision enregistrée.</p>
+        @endforelse
+        </div>
+    </div>
+</div>
