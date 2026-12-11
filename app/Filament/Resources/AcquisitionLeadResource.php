@@ -1,0 +1,76 @@
+<?php
+namespace App\Filament\Resources;
+
+use App\Filament\Resources\AcquisitionLeadResource\Pages;
+use App\Models\AcquisitionLead;
+use App\Models\User;
+use App\Services\Saas\AcquisitionWorkflow;
+use App\Services\Saas\SaasCapabilities;
+use Filament\Forms;
+use Filament\Forms\Form;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Table;
+use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
+
+final class AcquisitionLeadResource extends Resource
+{
+    protected static ?string $model=AcquisitionLead::class;
+    protected static ?string $navigationGroup='Commercial';
+    protected static ?string $navigationLabel='Demandes de démonstration';
+    protected static ?string $navigationIcon='heroicon-o-user-group';
+    protected static ?string $modelLabel='demande';
+    protected static ?string $pluralModelLabel='Demandes de démonstration';
+    protected static ?string $slug='prospects';
+    public static function canViewAny():bool {return Gate::allows(SaasCapabilities::ACQUISITION_VIEW)&&Schema::hasTable('acquisition_lead_events');}
+    public static function canView(Model $record):bool {return static::canViewAny();}
+    public static function canCreate():bool{return false;}
+    public static function canEdit(Model $record):bool{return false;}
+    public static function canDelete(Model $record):bool{return false;}
+    public static function canDeleteAny():bool{return false;}
+    public static function getGloballySearchableAttributes():array{return [];}
+    public static function getEloquentQuery():Builder {
+        // Never hydrate the encrypted contact fields into the table.
+        return parent::getEloquentQuery()->select(['id','product','status','assigned_to','revision','created_at','updated_at'])->with('owner:id,name');
+    }
+    public static function form(Form $form):Form{return $form->schema([]);}
+    private static function ownerOptions():array{
+        $roles=array_keys(array_filter(config('saas.capabilities_by_role',[]),fn($caps)=>in_array(SaasCapabilities::ACQUISITION_VIEW,$caps,true)&&in_array(SaasCapabilities::ACQUISITION_MANAGE,$caps,true)));
+        return User::query()->where('is_active',true)->whereNull('deleted_at')->whereIn('role',$roles)->orderBy('name')->limit(100)->pluck('name','id')->all();
+    }
+    public static function table(Table $table):Table{
+        return $table->defaultSort('created_at','desc')->emptyStateHeading('Aucune demande de démonstration')->emptyStateDescription('Les demandes reçues par le formulaire sécurisé apparaîtront ici.')->columns([
+            Tables\Columns\TextColumn::make('id')->label('Référence')->limit(12)->searchable()->copyable(),
+            Tables\Columns\TextColumn::make('product')->label('Solution')->badge()->sortable(),
+            Tables\Columns\TextColumn::make('status')->label('Étape')->badge()->formatStateUsing(fn(string $state)=>AcquisitionWorkflow::LABELS[$state]??$state)->color(fn(string $state)=>match($state){'requested'=>'warning','qualified'=>'success','closed_lost'=>'gray',default=>'info'}),
+            Tables\Columns\TextColumn::make('owner.name')->label('Responsable')->placeholder('À attribuer'),
+            Tables\Columns\TextColumn::make('created_at')->label('Reçue')->dateTime('d/m/Y H:i')->sortable(),
+        ])->filters([
+            Tables\Filters\SelectFilter::make('status')->label('Étape')->options(AcquisitionWorkflow::LABELS),
+            Tables\Filters\SelectFilter::make('product')->label('Produit')->options(['universite'=>'Université','grande-ecole'=>'Grande École','college'=>'Collège','lms'=>'LMS','autre'=>'Autre']),
+            Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->query(fn(Builder $query)=>$query->whereNull('assigned_to')),
+        ])->actions([
+            Tables\Actions\Action::make('details')->label('Fiche')->icon('heroicon-o-eye')->modalHeading('Coordonnées et historique')->modalSubmitAction(false)->modalCancelActionLabel('Fermer')
+              ->modalContent(function(AcquisitionLead $record){
+                  abort_unless(static::canViewAny(),403);
+                  $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
+                  $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
+                  return view('filament.acquisition.lead-details',compact('details','events'));
+              }),
+            Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$record->status!=='closed_lost')
+              ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])
+              ->fillForm(fn(AcquisitionLead $record)=>['owner'=>$record->assigned_to,'revision'=>$record->revision])
+              ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->assign(auth()->user(),$record->id,(int)$data['revision'],(int)$data['owner']);Notification::make()->title('Responsable enregistré')->success()->send();}),
+            Tables\Actions\Action::make('advance')->label('Changer d’étape')->icon('heroicon-o-arrow-right')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&AcquisitionWorkflow::transitions($record->status)!==[])
+              ->form(fn(AcquisitionLead $record)=>[Forms\Components\Select::make('status')->label('Étape suivante')->options(AcquisitionWorkflow::transitions($record->status))->required(),Forms\Components\Hidden::make('revision')->required()])
+              ->fillForm(fn(AcquisitionLead $record)=>['revision'=>$record->revision])
+              ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->transition(auth()->user(),$record->id,(int)$data['revision'],$data['status']);Notification::make()->title('Étape enregistrée')->success()->send();}),
+        ])->bulkActions([]);
+    }
+    public static function getPages():array{return ['index'=>Pages\ListAcquisitionLeads::route('/')];}
+}
