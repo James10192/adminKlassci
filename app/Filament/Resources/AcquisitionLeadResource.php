@@ -28,7 +28,7 @@ final class AcquisitionLeadResource extends Resource
     protected static ?string $modelLabel='demande';
     protected static ?string $pluralModelLabel='Demandes de démonstration';
     protected static ?string $slug='prospects';
-    public static function canViewAny():bool {return Gate::allows(SaasCapabilities::ACQUISITION_VIEW)&&Schema::hasTable('acquisition_lead_events')&&Schema::hasTable('acquisition_demo_slots');}
+    public static function canViewAny():bool {return Gate::allows(SaasCapabilities::ACQUISITION_VIEW)&&Schema::hasTable('acquisition_lead_events')&&Schema::hasTable('acquisition_demo_slots')&&Schema::hasTable('acquisition_pilots');}
     public static function canView(Model $record):bool {return static::canViewAny() && AcquisitionWorkflow::scope(AcquisitionLead::query(),auth()->user())->whereKey($record->getKey())->exists();}
     public static function canCreate():bool{return false;}
     public static function canEdit(Model $record):bool{return false;}
@@ -37,7 +37,7 @@ final class AcquisitionLeadResource extends Resource
     public static function getGloballySearchableAttributes():array{return [];}
     public static function getEloquentQuery():Builder {
         // Never hydrate the encrypted contact fields into the table.
-        return AcquisitionWorkflow::scope(parent::getEloquentQuery(),auth()->user())->select(['id','product','status','assigned_to','revision','created_at','updated_at'])->with(['owner:id,name','demoSlot:id,lead_id,starts_at']);
+        return AcquisitionWorkflow::scope(parent::getEloquentQuery(),auth()->user())->select(['id','product','status','assigned_to','revision','created_at','updated_at'])->with(['owner:id,name','demoSlot:id,lead_id,starts_at','pilot:id,lead_id,state,revision,ends_on']);
     }
     public static function form(Form $form):Form{return $form->schema([]);}
     public static function ownerOptions():array{
@@ -51,6 +51,8 @@ final class AcquisitionLeadResource extends Resource
             Tables\Columns\TextColumn::make('status')->label('Étape')->badge()->formatStateUsing(fn(string $state)=>AcquisitionWorkflow::LABELS[$state]??$state)->color(fn(string $state)=>match($state){'requested'=>'warning','qualified'=>'success','closed_lost'=>'gray',default=>'info'}),
             Tables\Columns\TextColumn::make('owner.name')->label('Responsable')->placeholder('À attribuer'),
             Tables\Columns\TextColumn::make('demoSlot.starts_at')->label('Démo (Abidjan)')->formatStateUsing(fn(AcquisitionLead $record)=>$record->demoSlot?app(DemoScheduling::class)->label($record->demoSlot):null)->placeholder('—'),
+            Tables\Columns\TextColumn::make('pilot.state')->label('Pilote')->badge()->formatStateUsing(fn(string $state)=>\App\Services\Saas\PilotWorkflow::LABELS[$state]??$state)->placeholder('—')->toggleable(),
+            Tables\Columns\TextColumn::make('pilot.ends_on')->label('Échéance')->date('d/m/Y')->placeholder('—')->toggleable(),
             Tables\Columns\TextColumn::make('created_at')->label('Reçue')->dateTime('d/m/Y H:i')->sortable(),
         ])->filters([
             Tables\Filters\SelectFilter::make('status')->label('Étape')->options(AcquisitionWorkflow::LABELS),
@@ -64,7 +66,8 @@ final class AcquisitionLeadResource extends Resource
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
                   $demoEvents=DB::table('acquisition_demo_events as e')->join('acquisition_demo_slots as s','s.id','=','e.slot_id')->where('e.lead_id',$record->id)->orderByDesc('e.id')->limit(50)->get(['e.action','e.created_at','s.starts_at']);
                   $notifications=DB::table('acquisition_outbox')->where('lead_id',$record->id)->orderByDesc('id')->limit(50)->get(['kind','state','attempts','provider_status','created_at','delivery_status','tracking_error','last_checked_at']);
-                  return view('filament.acquisition.lead-details',compact('details','events','demoEvents','notifications'));
+                  $pilot=config('acquisition.pilots_enabled')?app(\App\Services\Saas\PilotWorkflow::class)->details(auth()->user(),$record->id):null;
+                  return view('filament.acquisition.lead-details',compact('details','events','demoEvents','notifications','pilot'));
               }),
             Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_ASSIGN)&&$record->status!=='closed_lost')
               ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])
@@ -84,6 +87,7 @@ final class AcquisitionLeadResource extends Resource
               ->form([Forms\Components\Select::make('outcome')->label('Résultat')->options(['cancelled'=>'Annulée','completed'=>'Effectuée','no_show'=>'Absent'])->required(),Forms\Components\Hidden::make('revision')->required(),Forms\Components\Hidden::make('slot')->required()])
               ->fillForm(fn(AcquisitionLead $record)=>['revision'=>$record->revision,'slot'=>$record->demoSlot?->id])
               ->action(function(AcquisitionLead $record,array $data){app(DemoScheduling::class)->resolve(auth()->user(),$record->id,(int)$data['revision'],$data['slot'],$data['outcome']);Notification::make()->title('Rendez-vous traité')->success()->send();}),
+            ...\App\Filament\Support\PilotActions::make(),
             Tables\Actions\Action::make('advance')->label('Changer d’étape')->icon('heroicon-o-arrow-right')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&AcquisitionWorkflow::transitions($record->status)!==[])
               ->form(fn(AcquisitionLead $record)=>[Forms\Components\Select::make('status')->label('Étape suivante')->options(AcquisitionWorkflow::transitions($record->status))->required(),Forms\Components\Hidden::make('revision')->required()])
               ->fillForm(fn(AcquisitionLead $record)=>['revision'=>$record->revision])

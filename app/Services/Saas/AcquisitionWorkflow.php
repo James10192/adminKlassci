@@ -61,6 +61,7 @@ final class AcquisitionWorkflow
                 throw ValidationException::withMessages(['status'=>'Transition interdite ou responsable absent.']);
             }
             if($next==='closed_lost' && DB::table('acquisition_demo_slots')->where('lead_id',$lead->id)->exists()) throw ValidationException::withMessages(['status'=>'Traitez le rendez-vous actif avant clôture.']);
+            if($next==='closed_lost' && DB::table('acquisition_pilots')->where('lead_id',$id)->whereIn('state',['proposed','approved','active','accepted'])->exists()) throw ValidationException::withMessages(['status'=>'Traitez le pilote avant clôture.']);
             $this->record($lead,$actor,'status_changed',$next,$lead->assigned_to);
         });
     }
