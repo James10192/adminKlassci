@@ -46,6 +46,7 @@ final class AcquisitionWorkflow
             }
             if($lead->status==='closed_lost')throw ValidationException::withMessages(['owner'=>'Demande clôturée.']);
             if($lead->assigned_to===$ownerId)return;
+            if(DB::table('acquisition_demo_slots')->where('lead_id',$lead->id)->exists()) throw ValidationException::withMessages(['owner'=>'Traitez le rendez-vous actif avant réattribution.']);
             $this->record($lead,$actor,'assigned',$lead->status,$ownerId);
         });
     }
@@ -59,6 +60,7 @@ final class AcquisitionWorkflow
             if(!array_key_exists($next,self::transitions($lead->status)) || ($next!=='closed_lost' && (!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_VIEW)||!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_MANAGE)))){
                 throw ValidationException::withMessages(['status'=>'Transition interdite ou responsable absent.']);
             }
+            if($next==='closed_lost' && DB::table('acquisition_demo_slots')->where('lead_id',$lead->id)->exists()) throw ValidationException::withMessages(['status'=>'Traitez le rendez-vous actif avant clôture.']);
             $this->record($lead,$actor,'status_changed',$next,$lead->assigned_to);
         });
     }

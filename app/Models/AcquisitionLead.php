@@ -9,5 +9,6 @@ final class AcquisitionLead extends Model
     protected $guarded = ['*'];
     protected $hidden = ['request_key','payload_digest','contact_payload'];
     protected $casts = ['revision'=>'integer','assigned_to'=>'integer'];
+    public function demoSlot(): \Illuminate\Database\Eloquent\Relations\HasOne { return $this->hasOne(AcquisitionDemoSlot::class,'lead_id'); }
     public function owner(): BelongsTo { return $this->belongsTo(User::class,'assigned_to'); }
 }
