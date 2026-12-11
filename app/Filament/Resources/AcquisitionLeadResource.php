@@ -63,7 +63,7 @@ final class AcquisitionLeadResource extends Resource
                   $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
                   $demoEvents=DB::table('acquisition_demo_events as e')->join('acquisition_demo_slots as s','s.id','=','e.slot_id')->where('e.lead_id',$record->id)->orderByDesc('e.id')->limit(50)->get(['e.action','e.created_at','s.starts_at']);
-                  $notifications=DB::table('acquisition_outbox')->where('lead_id',$record->id)->orderByDesc('id')->limit(50)->get(['kind','state','attempts','provider_status','created_at']);
+                  $notifications=DB::table('acquisition_outbox')->where('lead_id',$record->id)->orderByDesc('id')->limit(50)->get(['kind','state','attempts','provider_status','created_at','delivery_status','tracking_error','last_checked_at']);
                   return view('filament.acquisition.lead-details',compact('details','events','demoEvents','notifications'));
               }),
             Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_ASSIGN)&&$record->status!=='closed_lost')

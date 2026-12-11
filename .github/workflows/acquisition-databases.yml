@@ -57,5 +57,5 @@ jobs:
       - name: Migrations et tests ciblés
         run: |
           php artisan migrate --force
-          ./vendor/bin/pest tests/Feature/Saas/AcquisitionLeadTest.php tests/Feature/Saas/AcquisitionWorkspaceTest.php tests/Feature/Saas/CommercialPortfolioTest.php tests/Feature/Saas/DemoSchedulingTest.php tests/Feature/Saas/AcquisitionOutboxTest.php
+          ./vendor/bin/pest tests/Feature/Saas/AcquisitionLeadTest.php tests/Feature/Saas/AcquisitionWorkspaceTest.php tests/Feature/Saas/CommercialPortfolioTest.php tests/Feature/Saas/DemoSchedulingTest.php tests/Feature/Saas/AcquisitionOutboxTest.php tests/Feature/Saas/AcquisitionDeliveryTest.php
           php scripts/verifier-acquisition-concurrence.php
