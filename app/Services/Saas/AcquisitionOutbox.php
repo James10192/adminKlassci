@@ -13,7 +13,7 @@ final class AcquisitionOutbox
     public static function enqueue(string $lead,string $kind,string $key,?string $slot=null,?int $event=null,?CarbonInterface $due=null):void
     {
         if(!config('acquisition.notifications_enabled'))return;
-        $due=$due??now()->utc();
+        $due=($due??now())->copy()->utc();
         DB::table('acquisition_outbox')->insert([
             'lead_id'=>$lead,'kind'=>$kind,'event_key'=>'klassci-acq:'.$key,'slot_id'=>$slot,'demo_event_id'=>$event,
             'state'=>'pending','available_at'=>$due->format('Y-m-d H:i:s'),'expires_at'=>$due->copy()->addHours(24)->format('Y-m-d H:i:s'),
@@ -42,10 +42,10 @@ final class AcquisitionOutbox
                 if(($contact['consent']??false)!==true||!filter_var($contact['email']??null,FILTER_VALIDATE_EMAIL)){
                     $this->mark($row->id,'skipped','consent_or_contact');return;
                 }
-                [$subject,$body]=$this->message($row,$contact['locale']==='en');
+                [$subject,$body]=$this->message($row,($contact['locale']??'fr')==='en');
                 $result=app(MailPulseClient::class)->sendEmail($contact['email'],$subject,$body,$row->event_key);
                 $attempts=$row->attempts+1;
-                if($result['ok']&&$result['message_id']){
+                if($result['ok']&&is_string($result['message_id'])&&strlen($result['message_id'])<=191&&$result['message_id']!==''){
                     DB::table('acquisition_outbox')->where('id',$row->id)->update(['state'=>'submitted','attempts'=>$attempts,'provider_id'=>$result['message_id'],'provider_status'=>substr($result['status'],0,32),'error_code'=>null,'updated_at'=>now()]);return;
                 }
                 $code=$result['error_code']??'ambiguous_response';

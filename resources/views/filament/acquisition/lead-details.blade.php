@@ -33,4 +33,17 @@
             @endforelse
         </div>
     </div>
+    <div>
+        <h3 class="font-semibold">Notifications transactionnelles</h3>
+        <p class="text-sm text-gray-500">Soumis à MailPulse ne signifie pas délivré au destinataire.</p>
+        <div class="mt-3 space-y-2">
+            @forelse ($notifications as $notice)
+                <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                    {{ ['requested'=>'Accusé de réception','booked'=>'Confirmation','reminder'=>'Rappel','cancelled'=>'Annulation','no_show'=>'Reprogrammation'][$notice->kind] ?? $notice->kind }} · {{ ['pending'=>'En attente','submitted'=>'Soumis à MailPulse','skipped'=>'Obsolète ou non autorisé','failed'=>'Échec','expired'=>'Expiré'][$notice->state] ?? $notice->state }} · {{ $notice->attempts }} tentative(s)
+                </div>
+            @empty
+                <p class="text-sm text-gray-500">Aucune notification enregistrée.</p>
+            @endforelse
+        </div>
+    </div>
 </div>
