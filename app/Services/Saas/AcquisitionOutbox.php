@@ -46,7 +46,7 @@ final class AcquisitionOutbox
                 $result=app(MailPulseClient::class)->sendEmail($contact['email'],$subject,$body,$row->event_key);
                 $attempts=$row->attempts+1;
                 if($result['ok']&&is_string($result['message_id'])&&strlen($result['message_id'])<=191&&$result['message_id']!==''){
-                    DB::table('acquisition_outbox')->where('id',$row->id)->update(['state'=>'submitted','attempts'=>$attempts,'provider_id'=>$result['message_id'],'provider_status'=>substr($result['status'],0,32),'error_code'=>null,'updated_at'=>now()]);return;
+                    DB::table('acquisition_outbox')->where('id',$row->id)->update(['state'=>'submitted','attempts'=>$attempts,'provider_id'=>$result['message_id'],'provider_status'=>substr($result['status'],0,32),'submitted_at'=>now()->utc(),'next_check_at'=>now()->utc(),'error_code'=>null,'updated_at'=>now()]);return;
                 }
                 $code=$result['error_code']??'ambiguous_response';
                 $retry=in_array($code,['transport_unavailable','rate_limited','transient_failure','ambiguous_response'],true)&&$attempts<5;

@@ -79,3 +79,5 @@ Route::post('/v1/acquisition/leads', \App\Http\Controllers\API\AcquisitionLeadCo
 
 // API du CLI de l'équipe (klassci admin:*) : voir routes/api-cli.php.
 require __DIR__ . '/api-cli.php';
+
+Route::post('/v1/acquisition/mailpulse-webhook', \App\Http\Controllers\API\AcquisitionMailPulseWebhookController::class)->middleware('throttle:120,1')->name('api.acquisition.mailpulse.webhook');

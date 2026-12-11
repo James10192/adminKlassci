@@ -235,3 +235,5 @@ Schedule::command('tenant:planificateur')
 
 // Acquisition: bounded batch, independent opt-in and SQL row locks.
 Schedule::command('acquisition:dispatch-notifications --limit=10')->everyMinute()->withoutOverlapping(10)->skip(fn()=>!config('acquisition.notifications_enabled')||!config('services.mailpulse.enabled'));
+
+Schedule::command('acquisition:reconcile-delivery --limit=10')->everyFiveMinutes()->withoutOverlapping(10)->skip(fn()=>!config('acquisition.delivery_tracking_enabled')||!config('services.mailpulse.enabled'));
