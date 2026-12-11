@@ -27,8 +27,8 @@ final class DemoScheduling
         if($date->lte(now())||$date->gt(now()->addDays(60))) $this->fail('start','Créneau futur dans les 60 prochains jours uniquement.');
         return $date->utc();
     }
-    private function event(AcquisitionDemoSlot $slot, User $actor,string $action,?string $lead=null):void {
-        DB::table('acquisition_demo_events')->insert(['slot_id'=>$slot->id,'lead_id'=>$lead,'actor_id'=>$actor->id,'action'=>$action,'created_at'=>now()]);
+    private function event(AcquisitionDemoSlot $slot, User $actor,string $action,?string $lead=null):int {
+        return DB::table('acquisition_demo_events')->insertGetId(['slot_id'=>$slot->id,'lead_id'=>$lead,'actor_id'=>$actor->id,'action'=>$action,'created_at'=>now()]);
     }
     public function publish(User $actor,int $ownerId,string $value):string {
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_ASSIGN);
@@ -80,7 +80,10 @@ final class DemoScheduling
             if($slot->owner_id!==$lead->assigned_to||$slot->state!=='open'||$slot->lead_id||CarbonImmutable::parse($slot->getRawOriginal('starts_at'),'UTC')->lte(now())||AcquisitionDemoSlot::query()->where('lead_id',$id)->exists())$this->fail('slot','Créneau indisponible ou rendez-vous déjà actif.');
             $slot->forceFill(['state'=>'booked','lead_id'=>$id])->save();
             $lead->forceFill(['revision'=>$revision+1])->save();
-            $this->event($slot,$actor,'booked',$id);
+            $event=$this->event($slot,$actor,'booked',$id);
+            AcquisitionOutbox::enqueue($id,'booked','demo:'.$event.':booked',$slot->id,$event);
+            $start=CarbonImmutable::parse($slot->getRawOriginal('starts_at'),'UTC');
+            if($start->subDay()->gt(now())) AcquisitionOutbox::enqueue($id,'reminder','demo:'.$event.':reminder',$slot->id,$event,$start->subDay());
         },3);
     }
     public function resolve(User $actor,string $id,int $revision,string $slotId,string $outcome):void {
@@ -94,7 +97,9 @@ final class DemoScheduling
             if($outcome==='cancelled'&&$start->lte(now()))$this->fail('outcome','Créneau commencé : renseignez le résultat après la fin.');
             $slot->forceFill(['state'=>$outcome==='cancelled'?'open':'closed','lead_id'=>null])->save();
             $lead->forceFill(['revision'=>$revision+1])->save();
-            $this->event($slot,$actor,$outcome,$id);
+            $event=$this->event($slot,$actor,$outcome,$id);
+            if($outcome==='cancelled') AcquisitionOutbox::enqueue($id,'cancelled','demo:'.$event.':cancelled',$slot->id,$event);
+            if($outcome==='no_show') AcquisitionOutbox::enqueue($id,'no_show','demo:'.$event.':no_show',$slot->id,$event);
         },3);
     }
 }

@@ -53,12 +53,15 @@ final class AcquisitionLeadController
         if (! $existing) {
             $id=(string) Str::uuid();
             try {
+                DB::transaction(function() use ($id,$key,$digest,$payload,$json) {
                 DB::table('acquisition_leads')->insert([
                     'id'=>$id,'request_key'=>$key,'payload_digest'=>$digest,
                     'product'=>$payload['product'],'status'=>'requested',
                     'contact_payload'=>Crypt::encryptString($json),
                     'created_at'=>now(),'updated_at'=>now(),
                 ]);
+                \App\Services\Saas\AcquisitionOutbox::enqueue($id,'requested','request:'.$id);
+                });
                 return $reply(['id'=>$id,'status'=>'requested'],201);
             } catch (UniqueConstraintViolationException) {
                 $existing=DB::table('acquisition_leads')->where('request_key',$key)->first();
