@@ -13,9 +13,15 @@ final class SaasCapabilities
     public const MANAGE_GROUP_MEMBERSHIP = 'saas.groups.membership.manage';
     public const MANAGE_GROUP_MEMBERS = 'saas.groups.members.manage';
 
+    public const ACQUISITION_VIEW = 'saas.acquisition.view';
+    public const ACQUISITION_MANAGE = 'saas.acquisition.manage';
+
+    public const ACQUISITION_ASSIGN = 'saas.acquisition.assign';
+    public const ACQUISITION_ALL = 'saas.acquisition.all';
+
     public static function allows(?User $user, string $ability): bool
     {
-        if ($user === null || ! $user->is_active) {
+        if ($user === null || ! $user->is_active || $user->deleted_at !== null) {
             return false;
         }
 

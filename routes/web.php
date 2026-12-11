@@ -131,3 +131,6 @@ Route::middleware(['web', 'auth', 'signed', 'throttle:60,1'])
     ->get('/care/pieces/{piece}', \App\Http\Controllers\Care\PieceJointeSupportController::class)
     ->whereNumber('piece')
     ->name('care.pieces.ouvrir');
+
+Route::get('/reservation-demonstration', [\App\Http\Controllers\DemoInvitationController::class,'show'])->middleware('throttle:30,1')->name('acquisition.booking.show');
+Route::post('/reservation-demonstration', [\App\Http\Controllers\DemoInvitationController::class,'submit'])->middleware('throttle:12,1')->name('acquisition.booking.submit');
