@@ -32,11 +32,14 @@ it('restricts the workspace and decrypts only for authorised staff',function(){
     expect($lead->toArray())->not->toHaveKey('contact_payload')->not->toHaveKey('request_key')->not->toHaveKey('payload_digest');
     $this->actingAs($support);
     expect(AcquisitionLeadResource::canViewAny())->toBeFalse();
-    $this->get('/admin/prospects')->assertForbidden();
     $this->actingAs($admin);
     expect(AcquisitionLeadResource::canViewAny())->toBeTrue();
     expect(AcquisitionLeadResource::getEloquentQuery()->first()->getAttributes())->not->toHaveKey('contact_payload');
     $this->get('/admin/prospects')->assertOk()->assertDontSee('lead@example.invalid');
+});
+it('denies direct route access to support in a separate request',function(){
+    $this->actingAs(acquisitionOperator('support'));
+    $this->get('/admin/prospects')->assertForbidden();
 });
 it('assigns then advances in order and records each revision',function(){
     $lead=acquisitionWorkspaceLead();$admin=acquisitionOperator();$owner=acquisitionOperator();
