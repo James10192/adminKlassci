@@ -56,7 +56,7 @@ final class AcquisitionLeadResource extends Resource
             Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->query(fn(Builder $query)=>$query->whereNull('assigned_to')),
         ])->actions([
             Tables\Actions\Action::make('details')->label('Fiche')->icon('heroicon-o-eye')->modalHeading('Coordonnées et historique')->modalSubmitAction(false)->modalCancelActionLabel('Fermer')
-              ->modalContent(function(AcquisitionLead $recordecord){
+              ->modalContent(function(AcquisitionLead $record){
                   abort_unless(static::canViewAny(),403);
                   $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
