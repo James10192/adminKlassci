@@ -66,7 +66,12 @@ class User extends Authenticatable implements FilamentUser
     public function canAccessPanel(Panel $panel): bool
     {
         // Seuls les admins actifs peuvent accéder
-        return $this->is_active && in_array($this->role, ['super_admin', 'support', 'billing']);
+        if (! $this->is_active || $this->deleted_at !== null) return false;
+        return match ($panel->getId()) {
+            'commercial' => $this->role === 'sales',
+            'admin' => in_array($this->role, ['super_admin', 'support', 'billing'], true),
+            default => false,
+        };
     }
 
     /**
