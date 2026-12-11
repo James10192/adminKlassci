@@ -70,3 +70,18 @@ it('requires a fresh revision and records no show only after the slot',function(
     $s->resolve($sales,$lead->id,1,$id,'no_show');
     expect($lead->fresh()->revision)->toBe(2);
 });
+
+it('books and cancels through the actual Filament commercial table actions',function(){
+    $s=app(DemoScheduling::class);$admin=demoOperator('super_admin');$sales=demoOperator('sales');$lead=demoLead($sales);
+    $slot=$s->publish($admin,$sales->id,'2026-12-12 09:00');
+    \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('commercial'));
+    $this->actingAs($sales,'commercial');
+    $component=\Livewire\Livewire::test(\App\Filament\Resources\AcquisitionLeadResource\Pages\ListAcquisitionLeads::class);
+    $component->assertActionHidden('publishDemo')->assertActionHidden('withdrawDemo')
+        ->callTableAction('bookDemo',$lead,data:['slot'=>$slot,'revision'=>0])
+        ->assertHasNoTableActionErrors();
+    expect($lead->fresh()->demoSlot?->id)->toBe($slot);
+    $component->callTableAction('resolveDemo',$lead->fresh(),data:['slot'=>$slot,'revision'=>1,'outcome'=>'cancelled'])
+        ->assertHasNoTableActionErrors();
+    expect($lead->fresh()->demoSlot)->toBeNull();
+});
