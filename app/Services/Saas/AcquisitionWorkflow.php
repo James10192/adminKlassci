@@ -32,7 +32,7 @@ final class AcquisitionWorkflow
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         DB::transaction(function()use($actor,$id,$revision,$ownerId){
             $lead=$this->locked($id,$revision);
-            $owner=User::query()->lockForUpdate()->find($ownerId);
+            $owner=User::query()->whereNull('deleted_at')->lockForUpdate()->find($ownerId);
             if(!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_VIEW)||!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_MANAGE)){
                 throw ValidationException::withMessages(['owner'=>'Responsable non habilité.']);
             }
@@ -47,7 +47,8 @@ final class AcquisitionWorkflow
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         DB::transaction(function()use($actor,$id,$revision,$next){
             $lead=$this->locked($id,$revision);
-            if(!array_key_exists($next,self::transitions($lead->status)) || ($next!=='closed_lost' && !$lead->assigned_to)){
+            $owner=$lead->assigned_to ? User::query()->whereNull('deleted_at')->lockForUpdate()->find($lead->assigned_to) : null;
+            if(!array_key_exists($next,self::transitions($lead->status)) || ($next!=='closed_lost' && (!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_VIEW)||!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_MANAGE)))){
                 throw ValidationException::withMessages(['status'=>'Transition interdite ou responsable absent.']);
             }
             $this->record($lead,$actor,'status_changed',$next,$lead->assigned_to);

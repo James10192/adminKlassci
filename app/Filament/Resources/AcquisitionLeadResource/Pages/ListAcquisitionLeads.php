@@ -9,6 +9,7 @@ final class ListAcquisitionLeads extends ListRecords
 {
     protected static string $resource=AcquisitionLeadResource::class;
     public function getTabs():array{
+        abort_unless(AcquisitionLeadResource::canViewAny(),403);
         $counts=AcquisitionLead::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total','status');
         $tabs=['all'=>Tab::make('Toutes')];
         foreach(AcquisitionWorkflow::LABELS as $status=>$label){
