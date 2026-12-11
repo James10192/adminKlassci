@@ -47,29 +47,29 @@ final class AcquisitionLeadResource extends Resource
         return $table->defaultSort('created_at','desc')->emptyStateHeading('Aucune demande de démonstration')->emptyStateDescription('Les demandes reçues par le formulaire sécurisé apparaîtront ici.')->columns([
             Tables\Columns\TextColumn::make('id')->label('Référence')->limit(12)->searchable()->copyable(),
             Tables\Columns\TextColumn::make('product')->label('Solution')->badge()->sortable(),
-            Tables\Columns\TextColumn::make('status')->label('Étape')->badge()->formatStateUsing(fn(string $s)=>AcquisitionWorkflow::LABELS[$s]??$s)->color(fn(string $s)=>match($s){'requested'=>'warning','qualified'=>'success','closed_lost'=>'gray',default=>'info'}),
+            Tables\Columns\TextColumn::make('status')->label('Étape')->badge()->formatStateUsing(fn(string $state)=>AcquisitionWorkflow::LABELS[$state]??$state)->color(fn(string $state)=>match($state){'requested'=>'warning','qualified'=>'success','closed_lost'=>'gray',default=>'info'}),
             Tables\Columns\TextColumn::make('owner.name')->label('Responsable')->placeholder('À attribuer'),
             Tables\Columns\TextColumn::make('created_at')->label('Reçue')->dateTime('d/m/Y H:i')->sortable(),
         ])->filters([
             Tables\Filters\SelectFilter::make('status')->label('Étape')->options(AcquisitionWorkflow::LABELS),
             Tables\Filters\SelectFilter::make('product')->label('Produit')->options(['universite'=>'Université','grande-ecole'=>'Grande École','college'=>'Collège','lms'=>'LMS','autre'=>'Autre']),
-            Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->query(fn(Builder $q)=>$q->whereNull('assigned_to')),
+            Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->query(fn(Builder $query)=>$query->whereNull('assigned_to')),
         ])->actions([
             Tables\Actions\Action::make('details')->label('Fiche')->icon('heroicon-o-eye')->modalHeading('Coordonnées et historique')->modalSubmitAction(false)->modalCancelActionLabel('Fermer')
-              ->modalContent(function(AcquisitionLead $record){
+              ->modalContent(function(AcquisitionLead $recordecord){
                   abort_unless(static::canViewAny(),403);
                   $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
                   return view('filament.acquisition.lead-details',compact('details','events'));
               }),
-            Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $r)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$r->status!=='closed_lost')
+            Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$record->status!=='closed_lost')
               ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])
-              ->fillForm(fn(AcquisitionLead $r)=>['owner'=>$r->assigned_to,'revision'=>$r->revision])
-              ->action(function(AcquisitionLead $r,array $data){app(AcquisitionWorkflow::class)->assign(auth()->user(),$r->id,(int)$data['revision'],(int)$data['owner']);Notification::make()->title('Responsable enregistré')->success()->send();}),
-            Tables\Actions\Action::make('advance')->label('Changer d’étape')->icon('heroicon-o-arrow-right')->visible(fn(AcquisitionLead $r)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&AcquisitionWorkflow::transitions($r->status)!==[])
-              ->form(fn(AcquisitionLead $r)=>[Forms\Components\Select::make('status')->label('Étape suivante')->options(AcquisitionWorkflow::transitions($r->status))->required(),Forms\Components\Hidden::make('revision')->required()])
-              ->fillForm(fn(AcquisitionLead $r)=>['revision'=>$r->revision])
-              ->action(function(AcquisitionLead $r,array $data){app(AcquisitionWorkflow::class)->transition(auth()->user(),$r->id,(int)$data['revision'],$data['status']);Notification::make()->title('Étape enregistrée')->success()->send();}),
+              ->fillForm(fn(AcquisitionLead $record)=>['owner'=>$record->assigned_to,'revision'=>$record->revision])
+              ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->assign(auth()->user(),$record->id,(int)$data['revision'],(int)$data['owner']);Notification::make()->title('Responsable enregistré')->success()->send();}),
+            Tables\Actions\Action::make('advance')->label('Changer d’étape')->icon('heroicon-o-arrow-right')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&AcquisitionWorkflow::transitions($record->status)!==[])
+              ->form(fn(AcquisitionLead $record)=>[Forms\Components\Select::make('status')->label('Étape suivante')->options(AcquisitionWorkflow::transitions($record->status))->required(),Forms\Components\Hidden::make('revision')->required()])
+              ->fillForm(fn(AcquisitionLead $record)=>['revision'=>$record->revision])
+              ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->transition(auth()->user(),$record->id,(int)$data['revision'],$data['status']);Notification::make()->title('Étape enregistrée')->success()->send();}),
         ])->bulkActions([]);
     }
     public static function getPages():array{return ['index'=>Pages\ListAcquisitionLeads::route('/')];}

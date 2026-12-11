@@ -13,7 +13,7 @@ final class ListAcquisitionLeads extends ListRecords
         $counts=AcquisitionLead::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total','status');
         $tabs=['all'=>Tab::make('Toutes')];
         foreach(AcquisitionWorkflow::LABELS as $status=>$label){
-            $tabs[$status]=Tab::make($label)->badge((string)($counts[$status]??0))->modifyQueryUsing(fn($q)=>$q->where('status',$status));
+            $tabs[$status]=Tab::make($label)->badge((string)($counts[$status]??0))->modifyQueryUsing(fn($query)=>$query->where('status',$status));
         }
         return $tabs;
     }
