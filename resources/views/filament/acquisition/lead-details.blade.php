@@ -1,0 +1,49 @@
+<div class="space-y-4">
+    <dl class="grid gap-4 md:grid-cols-2">
+        @foreach (['school'=>'Établissement / activité','name'=>'Contact','email'=>'E-mail','role'=>'Fonction','size'=>'Effectif','needs'=>'Besoins','locale'=>'Langue'] as $key=>$label)
+            <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                <dt class="text-sm text-gray-500 dark:text-gray-400">{{ $label }}</dt>
+                <dd class="mt-1 break-all font-medium">{{ is_array($details[$key] ?? null) ? implode(', ', $details[$key]) : ($details[$key] ?? '—') }}</dd>
+            </div>
+        @endforeach
+    </dl>
+    <div>
+        <h3 class="font-semibold">Historique des décisions (50 dernières)</h3>
+        <div class="mt-3 space-y-2">
+        @forelse ($events as $event)
+            <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                {{ $event->created_at }} · {{ $event->action === 'assigned' ? 'Attribution' : 'Étape modifiée' }} · opérateur #{{ $event->actor_id }}
+                <div>{{ \App\Services\Saas\AcquisitionWorkflow::LABELS[$event->previous_status] ?? $event->previous_status }} → {{ \App\Services\Saas\AcquisitionWorkflow::LABELS[$event->next_status] ?? $event->next_status }}</div>
+                @if ($event->action === 'assigned') <div>Responsable #{{ $event->previous_owner ?? '—' }} → #{{ $event->next_owner }}</div> @endif
+            </div>
+        @empty
+            <p class="text-sm text-gray-500">Aucune décision enregistrée.</p>
+        @endforelse
+        </div>
+    </div>
+    <div>
+        <h3 class="font-semibold">Historique des démonstrations (heure Abidjan)</h3>
+        <div class="mt-3 space-y-2">
+            @forelse ($demoEvents as $event)
+                <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                    {{ ['booked'=>'Planifiée','cancelled'=>'Annulée','completed'=>'Effectuée','no_show'=>'Absent'][$event->action] ?? $event->action }} · {{ \Carbon\CarbonImmutable::parse($event->starts_at,'UTC')->setTimezone('Africa/Abidjan')->format('d/m/Y H:i') }}
+                </div>
+            @empty
+                <p class="text-sm text-gray-500">Aucune démonstration enregistrée.</p>
+            @endforelse
+        </div>
+    </div>
+    <div>
+        <h3 class="font-semibold">Notifications transactionnelles</h3>
+        <p class="text-sm text-gray-500">Soumis à MailPulse ne signifie pas délivré au destinataire.</p>
+        <div class="mt-3 space-y-2">
+            @forelse ($notifications as $notice)
+                <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                    {{ ['requested'=>'Accusé de réception','booked'=>'Confirmation','reminder'=>'Rappel','cancelled'=>'Annulation','no_show'=>'Reprogrammation'][$notice->kind] ?? $notice->kind }} · {{ ['pending'=>'En attente','submitted'=>'Soumis à MailPulse','skipped'=>'Obsolète ou non autorisé','failed'=>'Échec','expired'=>'Expiré'][$notice->state] ?? $notice->state }} · {{ $notice->attempts }} tentative(s)
+                </div>
+            @empty
+                <p class="text-sm text-gray-500">Aucune notification enregistrée.</p>
+            @endforelse
+        </div>
+    </div>
+</div>
