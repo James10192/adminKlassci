@@ -55,3 +55,17 @@ it('denies inactive commercial accounts',function(){
     expect(AcquisitionWorkflow::scope(AcquisitionLead::query(),$sales)->count())->toBe(0);
     expect(fn()=>app(AcquisitionWorkflow::class)->details($sales,$lead->id))->toThrow(AuthorizationException::class);
 });
+
+it('checks actual Filament table actions for the commercial portfolio',function(){
+    $sales=portfolioUser();$mine=portfolioLead($sales);$theirs=portfolioLead(portfolioUser());
+    Filament::setCurrentPanel(Filament::getPanel('commercial'));
+    $this->actingAs($sales,'commercial');
+    \Livewire\Livewire::test(\App\Filament\Resources\AcquisitionLeadResource\Pages\ListAcquisitionLeads::class)
+        ->assertCanSeeTableRecords([$mine])
+        ->assertCanNotSeeTableRecords([$theirs])
+        ->assertTableActionHidden('assign',$mine)
+        ->callTableAction('advance',$mine,data:['status'=>'contacted','revision'=>0])
+        ->assertHasNoTableActionErrors();
+    expect($mine->fresh()->status)->toBe('contacted')
+        ->and($theirs->fresh()->status)->toBe('requested');
+});
