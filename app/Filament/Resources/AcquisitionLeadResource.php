@@ -50,7 +50,7 @@ final class AcquisitionLeadResource extends Resource
             Tables\Columns\TextColumn::make('product')->label('Solution')->badge()->sortable(),
             Tables\Columns\TextColumn::make('status')->label('Étape')->badge()->formatStateUsing(fn(string $state)=>AcquisitionWorkflow::LABELS[$state]??$state)->color(fn(string $state)=>match($state){'requested'=>'warning','qualified'=>'success','closed_lost'=>'gray',default=>'info'}),
             Tables\Columns\TextColumn::make('owner.name')->label('Responsable')->placeholder('À attribuer'),
-            Tables\Columns\TextColumn::make('demoSlot.starts_at')->label('Démo (Abidjan)')->dateTime('d/m/Y H:i', 'Africa/Abidjan')->placeholder('—'),
+            Tables\Columns\TextColumn::make('demoSlot.starts_at')->label('Démo (Abidjan)')->formatStateUsing(fn(AcquisitionLead $record)=>$record->demoSlot?app(DemoScheduling::class)->label($record->demoSlot):null)->placeholder('—'),
             Tables\Columns\TextColumn::make('created_at')->label('Reçue')->dateTime('d/m/Y H:i')->sortable(),
         ])->filters([
             Tables\Filters\SelectFilter::make('status')->label('Étape')->options(AcquisitionWorkflow::LABELS),
@@ -62,7 +62,8 @@ final class AcquisitionLeadResource extends Resource
                   abort_unless(static::canView($record),403);
                   $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
-                  return view('filament.acquisition.lead-details',compact('details','events'));
+                  $demoEvents=DB::table('acquisition_demo_events as e')->join('acquisition_demo_slots as s','s.id','=','e.slot_id')->where('e.lead_id',$record->id)->orderByDesc('e.id')->limit(50)->get(['e.action','e.created_at','s.starts_at']);
+                  return view('filament.acquisition.lead-details',compact('details','events','demoEvents'));
               }),
             Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_ASSIGN)&&$record->status!=='closed_lost')
               ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])

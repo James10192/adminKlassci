@@ -21,4 +21,16 @@
         @endforelse
         </div>
     </div>
+    <div>
+        <h3 class="font-semibold">Historique des démonstrations (heure Abidjan)</h3>
+        <div class="mt-3 space-y-2">
+            @forelse ($demoEvents as $event)
+                <div class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                    {{ ['booked'=>'Planifiée','cancelled'=>'Annulée','completed'=>'Effectuée','no_show'=>'Absent'][$event->action] ?? $event->action }} · {{ \Carbon\CarbonImmutable::parse($event->starts_at,'UTC')->setTimezone('Africa/Abidjan')->format('d/m/Y H:i') }}
+                </div>
+            @empty
+                <p class="text-sm text-gray-500">Aucune démonstration enregistrée.</p>
+            @endforelse
+        </div>
+    </div>
 </div>
