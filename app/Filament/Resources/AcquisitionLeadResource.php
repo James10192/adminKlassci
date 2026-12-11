@@ -28,7 +28,7 @@ final class AcquisitionLeadResource extends Resource
     protected static ?string $pluralModelLabel='Demandes de démonstration';
     protected static ?string $slug='prospects';
     public static function canViewAny():bool {return Gate::allows(SaasCapabilities::ACQUISITION_VIEW)&&Schema::hasTable('acquisition_lead_events');}
-    public static function canView(Model $record):bool {return static::canViewAny();}
+    public static function canView(Model $record):bool {return static::canViewAny() && AcquisitionWorkflow::scope(AcquisitionLead::query(),auth()->user())->whereKey($record->getKey())->exists();}
     public static function canCreate():bool{return false;}
     public static function canEdit(Model $record):bool{return false;}
     public static function canDelete(Model $record):bool{return false;}
@@ -36,7 +36,7 @@ final class AcquisitionLeadResource extends Resource
     public static function getGloballySearchableAttributes():array{return [];}
     public static function getEloquentQuery():Builder {
         // Never hydrate the encrypted contact fields into the table.
-        return parent::getEloquentQuery()->select(['id','product','status','assigned_to','revision','created_at','updated_at'])->with('owner:id,name');
+        return AcquisitionWorkflow::scope(parent::getEloquentQuery(),auth()->user())->select(['id','product','status','assigned_to','revision','created_at','updated_at'])->with('owner:id,name');
     }
     public static function form(Form $form):Form{return $form->schema([]);}
     private static function ownerOptions():array{
@@ -53,16 +53,16 @@ final class AcquisitionLeadResource extends Resource
         ])->filters([
             Tables\Filters\SelectFilter::make('status')->label('Étape')->options(AcquisitionWorkflow::LABELS),
             Tables\Filters\SelectFilter::make('product')->label('Produit')->options(['universite'=>'Université','grande-ecole'=>'Grande École','college'=>'Collège','lms'=>'LMS','autre'=>'Autre']),
-            Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->query(fn(Builder $query)=>$query->whereNull('assigned_to')),
+            Tables\Filters\Filter::make('unassigned')->label('Sans responsable')->visible(fn()=>Gate::allows(SaasCapabilities::ACQUISITION_ALL))->query(fn(Builder $query)=>$query->whereNull('assigned_to')),
         ])->actions([
             Tables\Actions\Action::make('details')->label('Fiche')->icon('heroicon-o-eye')->modalHeading('Coordonnées et historique')->modalSubmitAction(false)->modalCancelActionLabel('Fermer')
               ->modalContent(function(AcquisitionLead $record){
-                  abort_unless(static::canViewAny(),403);
+                  abort_unless(static::canView($record),403);
                   $details=app(AcquisitionWorkflow::class)->details(auth()->user(),$record->id);
                   $events=DB::table('acquisition_lead_events')->where('lead_id',$record->id)->orderByDesc('revision')->limit(50)->get();
                   return view('filament.acquisition.lead-details',compact('details','events'));
               }),
-            Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_MANAGE)&&$record->status!=='closed_lost')
+            Tables\Actions\Action::make('assign')->label('Attribuer')->icon('heroicon-o-user-plus')->visible(fn(AcquisitionLead $record)=>Gate::allows(SaasCapabilities::ACQUISITION_ASSIGN)&&$record->status!=='closed_lost')
               ->form([Forms\Components\Select::make('owner')->label('Responsable habilité')->options(fn()=>static::ownerOptions())->searchable()->required(),Forms\Components\Hidden::make('revision')->required()])
               ->fillForm(fn(AcquisitionLead $record)=>['owner'=>$record->assigned_to,'revision'=>$record->revision])
               ->action(function(AcquisitionLead $record,array $data){app(AcquisitionWorkflow::class)->assign(auth()->user(),$record->id,(int)$data['revision'],(int)$data['owner']);Notification::make()->title('Responsable enregistré')->success()->send();}),

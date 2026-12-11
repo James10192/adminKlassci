@@ -4,6 +4,7 @@ namespace App\Services\Saas;
 use App\Models\AcquisitionLead;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -13,10 +14,17 @@ final class AcquisitionWorkflow
     public const LABELS=['requested'=>'Nouvelle demande','contacted'=>'Contact établi','qualified'=>'Qualifié','closed_lost'=>'Sans suite'];
     private const NEXT=['requested'=>['contacted','closed_lost'],'contacted'=>['qualified','closed_lost'],'qualified'=>['closed_lost'],'closed_lost'=>[]];
 
+    public static function scope(Builder $query, ?User $actor): Builder
+    {
+        if (! SaasCapabilities::allows($actor,SaasCapabilities::ACQUISITION_VIEW)) return $query->whereRaw('1 = 0');
+        if (! SaasCapabilities::allows($actor,SaasCapabilities::ACQUISITION_ALL)) return $query->where('assigned_to',$actor->id);
+        return $query;
+    }
+
     public function details(User $actor,string $id): array
     {
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_VIEW);
-        $lead=AcquisitionLead::query()->findOrFail($id);
+        $lead=self::scope(AcquisitionLead::query(),$actor)->findOrFail($id);
         $payload=json_decode(Crypt::decryptString($lead->contact_payload),true,512,JSON_THROW_ON_ERROR);
         // Only explicit contact fields; never expose ciphertext, request key or digest.
         return array_intersect_key($payload,array_flip(['school','name','email','role','size','needs','locale']));
@@ -29,9 +37,9 @@ final class AcquisitionWorkflow
 
     public function assign(User $actor,string $id,int $revision,int $ownerId): void
     {
-        Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
+        Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_ASSIGN);
         DB::transaction(function()use($actor,$id,$revision,$ownerId){
-            $lead=$this->locked($id,$revision);
+            $lead=$this->locked($actor,$id,$revision);
             $owner=User::query()->whereNull('deleted_at')->lockForUpdate()->find($ownerId);
             if(!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_VIEW)||!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_MANAGE)){
                 throw ValidationException::withMessages(['owner'=>'Responsable non habilité.']);
@@ -46,7 +54,7 @@ final class AcquisitionWorkflow
     {
         Gate::forUser($actor)->authorize(SaasCapabilities::ACQUISITION_MANAGE);
         DB::transaction(function()use($actor,$id,$revision,$next){
-            $lead=$this->locked($id,$revision);
+            $lead=$this->locked($actor,$id,$revision);
             $owner=$lead->assigned_to ? User::query()->whereNull('deleted_at')->lockForUpdate()->find($lead->assigned_to) : null;
             if(!array_key_exists($next,self::transitions($lead->status)) || ($next!=='closed_lost' && (!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_VIEW)||!SaasCapabilities::allows($owner,SaasCapabilities::ACQUISITION_MANAGE)))){
                 throw ValidationException::withMessages(['status'=>'Transition interdite ou responsable absent.']);
@@ -55,9 +63,9 @@ final class AcquisitionWorkflow
         });
     }
 
-    private function locked(string $id,int $revision): AcquisitionLead
+    private function locked(User $actor,string $id,int $revision): AcquisitionLead
     {
-        $lead=AcquisitionLead::query()->lockForUpdate()->findOrFail($id);
+        $lead=self::scope(AcquisitionLead::query(),$actor)->lockForUpdate()->findOrFail($id);
         if($lead->revision!==$revision)throw ValidationException::withMessages(['revision'=>'Dossier modifié. Actualisez la liste.']);
         return $lead;
     }

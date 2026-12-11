@@ -16,6 +16,12 @@ return [
             'saas.groups.members.manage',
             'saas.acquisition.view',
             'saas.acquisition.manage',
+            'saas.acquisition.assign',
+            'saas.acquisition.all',
+        ],
+        'sales' => [
+            'saas.acquisition.view',
+            'saas.acquisition.manage',
         ],
         'support' => [
             'saas.reconciliation.view',
