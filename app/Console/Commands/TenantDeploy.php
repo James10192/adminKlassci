@@ -236,6 +236,23 @@ class TenantDeploy extends Command
             $steps[] = ['step' => 'cache_clear', 'status' => 'ok', 'output' => 'config:clear, cache:clear, view:clear, route:clear, event:clear', 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
             $deployment->update(['deployment_log' => $steps]);
 
+            // Les produits sans registre ne suivent pas le modèle KLASSCIv2.
+            if (!$skipMigrations && is_file($tenantPath.'/app/Services/PermissionRegistry.php')) {
+                $t = microtime(true);
+                $status = \Illuminate\Support\Facades\Artisan::call('tenant:catalogue', [
+                    'code' => $tenant->code, '--appliquer' => true,
+                ]);
+                $steps[] = [
+                    'step' => 'catalogue', 'status' => $status === 0 ? 'ok' : 'failed',
+                    'output' => trim(\Illuminate\Support\Facades\Artisan::output()),
+                    'duration_ms' => (int) ((microtime(true) - $t) * 1000),
+                ];
+                $deployment->update(['deployment_log' => $steps]);
+                if ($status !== 0) {
+                    throw new \RuntimeException('Échec du contrôle du catalogue des permissions.');
+                }
+            }
+
             // Step 7: Rebuild optimized caches
             // NOTE: config:cache et route:cache sont volontairement omis :
             // - config:cache : InstallationHelper vérifie l'état de la BDD dynamiquement

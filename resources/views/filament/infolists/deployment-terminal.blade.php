@@ -10,7 +10,8 @@
         'migrations'      => ['icon' => '🗄️',  'label' => 'Migrations'],
         'cache_clear'     => ['icon' => '🧹', 'label' => 'Nettoyage caches'],
         'cache_rebuild'   => ['icon' => '🔄', 'label' => 'Reconstruction caches'],
-        'permissions'     => ['icon' => '🔐', 'label' => 'Permissions'],
+        'catalogue'       => ['icon' => '📋', 'label' => 'Catalogue des permissions'],
+        'permissions'     => ['icon' => '🔐', 'label' => 'Droits des fichiers'],
         'maintenance_off' => ['icon' => '✅', 'label' => 'Mode maintenance OFF'],
         'error'           => ['icon' => '❌', 'label' => 'Erreur'],
     ];
