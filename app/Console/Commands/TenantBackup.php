@@ -8,6 +8,7 @@ use App\Domain\Exploitation\Sauvegarde\PipelineSauvegarde;
 use App\Domain\Exploitation\Sauvegarde\SceauSauvegarde;
 use App\Models\TenantBackup as TenantBackupModel;
 use Illuminate\Console\Command;
+use Symfony\Component\Process\Process;
 use Illuminate\Support\Facades\DB;
 
 class TenantBackup extends Command
@@ -44,7 +45,7 @@ class TenantBackup extends Command
                 return 1;
             }
 
-            $this->performBackup($tenant, $backupType, $retentionDays);
+            return $this->performBackup($tenant, $backupType, $retentionDays) ? self::SUCCESS : self::FAILURE;
         } else {
             // Sauvegarder plusieurs tenants
             $query = Tenant::query();
@@ -66,20 +67,27 @@ class TenantBackup extends Command
             $bar = $this->output->createProgressBar($tenants->count());
             $bar->start();
 
+            $echecs = 0;
             foreach ($tenants as $tenant) {
-                $this->performBackup($tenant, $backupType, $retentionDays, false);
+                if (!$this->performBackup($tenant, $backupType, $retentionDays, false)) {
+                    $echecs++;
+                }
                 $bar->advance();
             }
 
             $bar->finish();
             $this->newLine(2);
+            if ($echecs > 0) {
+                $this->error("Sauvegardes en échec : {$echecs}.");
+                return self::FAILURE;
+            }
             $this->info('✅ Sauvegardes terminées !');
         }
 
         return 0;
     }
 
-    private function performBackup(Tenant $tenant, string $backupType, int $retentionDays, bool $verbose = true)
+    private function performBackup(Tenant $tenant, string $backupType, int $retentionDays, bool $verbose = true): bool
     {
         if ($verbose) {
             $this->info("💾 Sauvegarde de '{$tenant->code}' (type: {$backupType})...");
@@ -94,7 +102,7 @@ class TenantBackup extends Command
             }
 
             // Nom du backup avec timestamp
-            $timestamp = now()->format('Y-m-d_His');
+            $timestamp = now()->format('Y-m-d_His_u');
             $backupName = "{$tenant->code}_{$backupType}_{$timestamp}";
 
             // Créer l'enregistrement de backup
@@ -175,7 +183,8 @@ class TenantBackup extends Command
                 $this->displayBackupInfo($backup);
             }
 
-        } catch (\Exception $e) {
+            return true;
+        } catch (\Throwable $e) {
             if (isset($backup)) {
                 $backup->update([
                     'status' => 'failed',
@@ -191,6 +200,7 @@ class TenantBackup extends Command
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
+            return false;
         }
     }
 
@@ -223,16 +233,30 @@ class TenantBackup extends Command
                 $fichierCle = CoffreSauvegarde::fichierSecret($cle);
             }
 
-            exec(PipelineSauvegarde::commandeDump(
-                $fichierOptions,
-                $tenant->database_name,
-                $backupFile,
-                $fichierCle,
-            ), $output, $returnCode);
-
-            if ($returnCode !== 0) {
-                throw new \Exception("Échec du backup de la base de données (code: {$returnCode})");
+            // Une déconnexion MySQL impose de recommencer le cliché entier.
+            // Ne jamais journaliser stderr, qui peut contenir des données de l’école.
+            $commande = PipelineSauvegarde::commandeDump(
+                $fichierOptions, $tenant->database_name, $backupFile, $fichierCle,
+            );
+            for ($essai = 1; $essai <= 2; $essai++) {
+                $dump = Process::fromShellCommandline($commande);
+                $dump->setTimeout(420);
+                $dump->run();
+                if ($dump->isSuccessful()) {
+                    break;
+                }
+                $perte = preg_match('/\b(?:2013|2006)\b/', $dump->getErrorOutput());
+                if (!$perte || $essai === 2) {
+                    $motif = $perte ? 'connexion MySQL perdue' : 'code '.$dump->getExitCode();
+                    throw new \RuntimeException("Échec de la sauvegarde de la base ({$motif}, tentative {$essai}).");
+                }
+                $this->warn('Connexion MySQL interrompue. Nouvelle sauvegarde intégrale.');
             }
+        } catch (\Throwable $e) {
+            if (is_file($backupFile)) {
+                unlink($backupFile);
+            }
+            throw $e;
         } finally {
             CoffreSauvegarde::effacerSecret($fichierOptions);
             CoffreSauvegarde::effacerSecret($fichierCle);
