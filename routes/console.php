@@ -93,11 +93,19 @@ scheduleWithTimestamp(
         ->at('05:00')
         ->withoutOverlapping()
         ->runInBackground()
-        ->onSuccess(fn () => \Log::info('✅ Sauvegardes relues avec succès'))
+        ->onSuccess(fn () => \Log::info('Commande de vérification exécutée. Consulter le registre pour les verdicts.'))
         ->onFailure(fn () => \Log::error('❌ Une sauvegarde au moins ne se relit pas')),
     storage_path('logs/backups.log'),
     'tenant:verifier-restauration --all'
 );
+
+// Pas de verrou de cache à durée fixe : le verrou système est libéré même
+// si PHP est tué. Aucun processus n’est lancé en l’absence de lot.
+Schedule::command('tenant:restaurations-isolees --reprendre')
+    ->everyMinute()
+    ->when(fn () => is_file(\App\Console\Commands\RestaurationsIsolees::racine().'/lot.enc'))
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/backups.log'));
 
 // 4. Nettoyage des backups expirés — chaque jour à 04h00 (après les backups)
 scheduleWithTimestamp(
