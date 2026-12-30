@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Process;
 
 class TenantDeploy extends Command
 {
+    // Le worker dispose de 1 800 s. Deux dumps de 420 s et Composer
+    // laissent encore 240 s pour Git, les caches et les autres étapes.
+    private const DELAI_COMPOSER = 720;
+
     protected $signature = 'tenant:deploy
                             {tenant? : Code du tenant (si omis, déploie tous les tenants actifs)}
                             {--branch= : Branche Git à déployer (si différente de celle configurée)}
@@ -156,13 +160,17 @@ class TenantDeploy extends Command
         ]);
 
         $steps = [];
+        $maintenance = false;
 
         try {
             // Step 1: Backup (optional)
             if (!$skipBackup) {
                 if ($verbose) $this->line('📦 Création d\'un backup...');
                 $t = microtime(true);
-                $this->call('tenant:backup', ['tenant' => $tenant->code, '--type' => 'database_only']);
+                if ($this->call('tenant:backup', ['tenant' => $tenant->code, '--type' => 'database_only']) !== self::SUCCESS) {
+                    $steps[] = ['step' => 'backup', 'status' => 'failed', 'output' => 'Sauvegarde échouée.', 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
+                    throw new \RuntimeException('Sauvegarde impossible. Déploiement interrompu avant la maintenance.');
+                }
                 $steps[] = ['step' => 'backup', 'status' => 'ok', 'output' => 'Backup BDD créé avec succès.', 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
                 $deployment->update(['deployment_log' => $steps]);
             }
@@ -171,6 +179,7 @@ class TenantDeploy extends Command
             if ($verbose) $this->line('🔧 Activation du mode maintenance...');
             $t = microtime(true);
             $out = $this->runProcess($tenantPath, [$phpBin, 'artisan', 'down', '--retry=60', '--secret=klassci-deploy'], true);
+            $maintenance = true;
             $steps[] = ['step' => 'maintenance_on', 'status' => 'ok', 'output' => trim($out) ?: 'Mode maintenance activé.', 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
             $deployment->update(['deployment_log' => $steps]);
 
@@ -210,7 +219,7 @@ class TenantDeploy extends Command
             // Step 4: Composer install
             if ($verbose) $this->line('📦 Composer install...');
             $t = microtime(true);
-            $out = $this->runProcess($tenantPath, [...$composerBin, 'install', '--no-dev', '--optimize-autoloader', '--no-interaction', '--ignore-platform-reqs'], true);
+            $out = $this->runProcess($tenantPath, [...$composerBin, 'install', '--no-dev', '--optimize-autoloader', '--no-interaction', '--ignore-platform-reqs'], true, self::DELAI_COMPOSER);
             $steps[] = ['step' => 'composer_install', 'status' => 'ok', 'output' => trim($out), 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
             $deployment->update(['deployment_log' => $steps]);
 
@@ -273,6 +282,7 @@ class TenantDeploy extends Command
             if ($verbose) $this->line('✅ Désactivation du mode maintenance...');
             $t = microtime(true);
             $out = $this->runProcess($tenantPath, [$phpBin, 'artisan', 'up'], true);
+            $maintenance = false;
             $steps[] = ['step' => 'maintenance_off', 'status' => 'ok', 'output' => trim($out) ?: 'Site remis en ligne.', 'duration_ms' => (int)((microtime(true) - $t) * 1000)];
             $deployment->update(['deployment_log' => $steps]);
 
@@ -299,9 +309,11 @@ class TenantDeploy extends Command
             return 0;
 
         } catch (\Exception $e) {
-            // Always try to bring the site back up
+            // Un échec de sauvegarde ne doit pas changer l’état du site.
             try {
-                $this->runProcess($tenantPath, [$phpBin, 'artisan', 'up']);
+                if ($maintenance) {
+                    $this->runProcess($tenantPath, [$phpBin, 'artisan', 'up']);
+                }
             } catch (\Exception) {
                 // Ignore — site may already be up or path wrong
             }
@@ -364,9 +376,13 @@ class TenantDeploy extends Command
      *
      * @param list<string> $command
      */
-    private function runProcess(string $directory, array $command, bool $returnOutput = false): string
+    private function runProcess(string $directory, array $command, bool $returnOutput = false, int $timeout = 60): string
     {
-        $result = Process::path($directory)->env($this->environnement())->run($command);
+        $env = $this->environnement();
+        if ($timeout === self::DELAI_COMPOSER) {
+            $env['COMPOSER_PROCESS_TIMEOUT'] = (string) $timeout;
+        }
+        $result = Process::path($directory)->timeout($timeout)->env($env)->run($command);
 
         if (!$result->successful()) {
             throw new \Exception(
