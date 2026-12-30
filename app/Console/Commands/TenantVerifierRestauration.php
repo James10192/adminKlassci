@@ -45,6 +45,30 @@ class TenantVerifierRestauration extends Command
             return self::FAILURE;
         }
 
+        // Sur cPanel, ne jamais réutiliser les identifiants des écoles ni vider
+        // la base partagée. Le résultat définitif est publié par le planificateur.
+        if (is_file('/bin/uapi') || is_dir('/usr/local/cpanel')) {
+            if ($this->option('garder')) {
+                $this->error('Les copies isolées sont toujours retirées automatiquement.');
+                return self::FAILURE;
+            }
+            $ids = [];
+            $manquantes = false;
+            foreach ($instances as $instance) {
+                $backup = TenantBackupModel::completed()->where('tenant_id', $instance->id)
+                    ->whereNotNull('database_backup_path')->latest()->first();
+                if (!$backup) {
+                    $this->conclure($instance, null, 'echouee', 'aucune sauvegarde de base à relire', 0, [], 0);
+                    $manquantes = true;
+                    continue;
+                }
+                $ids[] = $backup->id;
+            }
+            $code = $ids ? $this->call('tenant:restaurations-isolees', ['--archive' => $ids]) : self::FAILURE;
+
+            return $manquantes ? self::FAILURE : $code;
+        }
+
         $echecs = 0;
 
         foreach ($instances as $instance) {
